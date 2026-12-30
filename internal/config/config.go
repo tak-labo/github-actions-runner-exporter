@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -30,6 +31,12 @@ type Config struct {
 	AdoptionRepos         []string
 	AdoptionCacheTTL      time.Duration
 	AdoptionCacheMaxStale time.Duration
+
+	// Actions billing usage, off by default: it needs an extra token permission
+	Billing                bool
+	BillingIncludedMinutes int // 0: no quota gauge
+	BillingCacheTTL        time.Duration
+	BillingCacheMaxStale   time.Duration
 }
 
 func FromEnv() (Config, error) {
@@ -56,6 +63,23 @@ func FromEnv() (Config, error) {
 		AdoptionRepos:         splitList(os.Getenv("ADOPTION_REPOS")),
 		AdoptionCacheTTL:      duration("ADOPTION_CACHE_TTL", time.Hour),
 		AdoptionCacheMaxStale: duration("ADOPTION_CACHE_MAX_STALE", 3*time.Hour),
+
+		BillingCacheTTL:      duration("BILLING_CACHE_TTL", time.Hour),
+		BillingCacheMaxStale: duration("BILLING_CACHE_MAX_STALE", 3*time.Hour),
+	}
+	if v := os.Getenv("GITHUB_BILLING"); v != "" {
+		on, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("GITHUB_BILLING: %q is not true or false", v))
+		}
+		c.Billing = on
+	}
+	if v := os.Getenv("GITHUB_BILLING_INCLUDED_MINUTES"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			errs = append(errs, fmt.Errorf("GITHUB_BILLING_INCLUDED_MINUTES: %q is not a positive whole number", v))
+		}
+		c.BillingIncludedMinutes = n
 	}
 
 	if c.GitHubOrg == "" {
